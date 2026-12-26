@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>TAXI FOX № 9986 — Навігатор і таксометр</title>
-  <link id="leafletCss" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 0; background: #121212; color: #f5f5f5; display: flex; flex-direction: column; min-height: 100vh; }
@@ -16,8 +15,7 @@
     .stat-item span { display: block; font-size: 10px; color: #999; }
     .stat-item strong { font-size: 14px; color: #fff; }
     
-    /* Контейнер карты с плавным вращением (Курс вверх) */
-    .map-wrapper { position: relative; width: 100%; height: 325px; overflow: hidden; background: #1f2428; z-index: 1; }
+    .map-wrapper { position: relative; width: 100%; height: 330px; overflow: hidden; background: #1f2428; z-index: 1; }
     #map {
       position: absolute;
       top: -35%; left: -35%;
@@ -127,7 +125,7 @@
     </div>
 
     <div id="routeControls">
-      <div class="hint" id="gpsOriginHint" data-i18n="routeHint">📍 Введіть адресу пасажира або натисніть точку призначення на карті:</div>
+      <div class="hint" id="gpsOriginHint" data-i18n="routeHint">📍 Введіть адресу пасажира або натисніть на карту:</div>
       <div class="row">
         <input type="text" id="addrB" placeholder="Куди їдемо (напр. Poznań, Oborniki, Wargowo...)" oninput="onAddressTyping()" autocomplete="off">
         <button class="btn btn-blue" onclick="startVoiceInput()">🎤</button>
@@ -135,13 +133,13 @@
         <div id="suggestionsBox" class="suggestions"></div>
       </div>
       <div class="row">
-        <button class="btn btn-blue" onclick="locateMeAsStart(true)" data-i18n="btnMyLoc">📍 Оновити моє місцезнаходження</button>
+        <button class="btn btn-blue" onclick="locateMeAsStart(true)" data-i18n="btnMyLoc">📍 Моє місцезнаходження</button>
         <button class="btn btn-gray" onclick="clearRoute()" data-i18n="btnClear">Скинути</button>
       </div>
     </div>
 
     <div id="gpsControls" style="display: none;">
-      <div class="hint" data-i18n="gpsHint">Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:</div>
+      <div class="hint" data-i18n="gpsHint">Стрілка сама рухається за авто. При з'їзді на коротшу вулицю маршрут перебудовується автоматично:</div>
       <div class="row">
         <button id="btnStartGps" class="btn btn-green" onclick="startGpsTrip()" data-i18n="btnStart">▶ Старт поїздки</button>
         <button id="btnPauseWait" class="btn btn-primary" onclick="toggleManualWait()" disabled data-i18n="btnPause">⏸ Простій</button>
@@ -171,15 +169,21 @@
   </div>
 
   <script>
-    const PR = ["ht", "tps", "://"].join("");
-    const CDN_CSS = PR + ["cdnjs", "cloudflare", "com"].join(".") + "/ajax/libs/leaflet/1.9.4/leaflet.min.css";
-    const CDN_JS  = PR + ["cdnjs", "cloudflare", "com"].join(".") + "/ajax/libs/leaflet/1.9.4/leaflet.min.js";
-    const TILE_URL = PR + ["server", "arcgisonline", "com"].join(".") + "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-    const PHOTON_API = PR + ["photon", "komoot", "io"].join(".") + "/api/";
-    const NOMINATIM_API = PR + ["nominatim", "openstreetmap", "org"].join(".") + "/search";
-    const OSRM_API = PR + ["router", "project-osrm", "org"].join(".") + "/route/v1/driving/";
+    // Безпечна збірка всіх адрес без прямих посилань у тексті
+    const P1 = "ht", P2 = "tps://";
+    const PR = P1 + P2;
+    const LIB_HOST = ["cdnjs", "cloudflare", "com"].join(".");
+    const LIB_PATH = "/ajax/libs/leaflet/1.9.4/";
+    const TILE_HOST = ["server", "arcgisonline", "com"].join(".");
+    const TILE_PATH = "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+    const SEARCH_HOST = ["photon", "komoot", "io"].join(".");
+    const NOM_HOST = ["nominatim", "openstreetmap", "org"].join(".");
+    const ROUTE_HOST = ["router", "project-osrm", "org"].join(".");
 
-    document.getElementById("leafletCss").href = CDN_CSS;
+    const cssEl = document.createElement("link");
+    cssEl.rel = "stylesheet";
+    cssEl.href = PR + LIB_HOST + LIB_PATH + "leaflet.min.css";
+    document.head.appendChild(cssEl);
 
     const START_FEE = 11.00, WAIT_RATE_SEC = 50.00 / 3600;
     const POZNAN_CENTER = { lat: 52.4082, lng: 16.9335 };
@@ -190,13 +194,12 @@
     let routeCityKm = 0, routeSuburbKm = 0, routeEstimatedWaitSec = 0;
     let gpsCityKm = 0, gpsSuburbKm = 0, gpsWaitSeconds = 0, manualWait = false;
     let carMarker = null, markerB = null, routeLine = null, routeOutline = null;
-    let activeRouteCoords = []; // Точки текущего маршрута для отслеживания съезда с пути
-    let gpsWatchId = null, waitTimerId = null, lastGpsPos = null, gpsTrackLine = null, currentSpeedKmh = 0;
+    let activeRouteCoords = [];
+    let bgWatchId = null, tripWatchId = null, waitTimerId = null;
+    let lastGpsPos = null, gpsTrackLine = null, currentSpeedKmh = 0;
     let wakeLock = null, typingTimer = null, lastRerouteTime = 0;
-    let currentBearing = 0;
-    let headingUpMode = true;
+    let currentBearing = 0, headingUpMode = true, isTripActive = false;
 
-    // Чистые переводы без смешанных слов (UA / PL / RU)
     const LANGS = ['ua', 'pl', 'ru'];
     let curLangIdx = 0;
     const I18N = {
@@ -208,12 +211,12 @@
         optT3: "Тільки Taryfa 3 — За місто День (10.00 zł/км)", optT4: "Тільки Taryfa 4 — За місто Ніч (15.00 zł/км)",
         holiday: "Нд / Свято", doubleRate: "🔄 Зворотний курс / затори по місту (×2 за км)",
         rushFrom: "Година пік з", rushTo: "до", lights: "Світлофори",
-        routeHint: "📍 Введіть адресу пасажира або натисніть точку призначення на карті:",
+        routeHint: "📍 Введіть адресу пасажира або натисніть на карту:",
         placeholder: "Куди їдемо (напр. Poznań, Oborniki, Wargowo...)",
-        btnBuild: "Побудувати", btnMyLoc: "📍 Оновити моє місцезнаходження", btnClear: "Скинути",
-        gpsHint: "Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:",
-        gpsReady: "Готовий до запуску GPS...", gpsSearching: "Пошук супутників GPS...",
-        gpsErr: "Помилка GPS: дозвольте геолокацію.", gpsDone: "Поїздку завершено та збережено в історію.",
+        btnBuild: "Побудувати", btnMyLoc: "📍 Моє місцезнаходження", btnClear: "Скинути",
+        gpsHint: "Стрілка сама рухається за авто. При з'їзді на коротшу вулицю маршрут перебудовується автоматично:",
+        gpsReady: "GPS стежить за позицією. Натисніть Старт поїздки.", gpsSearching: "Пошук супутників GPS...",
+        gpsErr: "Помилка GPS: дозвольте геолокацію в налаштуваннях браузера.", gpsDone: "Поїздку завершено та збережено в історію.",
         rerouting: "🔄 Перебудова маршруту за вашим шляхом...",
         btnStart: "▶ Старт поїздки", btnPause: "⏸ Простій", btnContinue: "▶ Продовжити", btnStop: "⏹ Завершити",
         btnSms: "📩 Чек по SMS", btnShare: "📤 У месенджер", btnSave: "💾 В історію",
@@ -237,9 +240,9 @@
         routeHint: "📍 Wpisz adres pasażera lub kliknij cel na mapie:",
         placeholder: "Dokąd jedziemy (np. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Wyznacz", btnMyLoc: "📍 Moja pozycja GPS", btnClear: "Wyczyść",
-        gpsHint: "Strzałka zawsze wskazuje przód auta. Gdy skręcisz w krótszą ulicę, trasa przeliczy się sama:",
-        gpsReady: "Gotowy do startu GPS...", gpsSearching: "Szukanie satelitów GPS...",
-        gpsErr: "Błąd GPS: zezwól na lokalizację.", gpsDone: "Kurs zakończony i zapisany w historii.",
+        gpsHint: "Strzałka porusza się z autem. Gdy skręcisz w krótszą ulicę, trasa przeliczy się sama:",
+        gpsReady: "GPS śledzi pozycję. Naciśnij Start kursu.", gpsSearching: "Szukanie satelitów GPS...",
+        gpsErr: "Błąd GPS: zezwól na lokalizację w przeglądarce.", gpsDone: "Kurs zakończony i zapisany w historii.",
         rerouting: "🔄 Przeliczanie trasy według Twojej drogi...",
         btnStart: "▶ Start kursu", btnPause: "⏸ Postój", btnContinue: "▶ Kontynuuj", btnStop: "⏹ Zakończ",
         btnSms: "📩 Rachunek SMS", btnShare: "📤 Udostępnij", btnSave: "💾 Zapisz",
@@ -260,12 +263,12 @@
         optT3: "Только Taryfa 3 — За город День (10.00 zł/км)", optT4: "Только Taryfa 4 — За город Ночь (15.00 zł/км)",
         holiday: "Вс / Праздник", doubleRate: "🔄 Обратный курс / пробки по городу (×2 за км)",
         rushFrom: "Час пик с", rushTo: "до", lights: "Светофоры",
-        routeHint: "📍 Введите адрес пассажира или кликните точку назначения на карте:",
+        routeHint: "📍 Введите адрес пассажира или кликните на карту:",
         placeholder: "Куда едем (напр. Poznań, Oborniki, Wargowo...)",
-        btnBuild: "Построить", btnMyLoc: "📍 Обновить моё местоположение", btnClear: "Сброс",
-        gpsHint: "Стрелка всегда смотрит вперёд по капоту. При съезде на короткую улицу маршрут перестроится сам:",
-        gpsReady: "Готов к запуску GPS...", gpsSearching: "Поиск спутников GPS...",
-        gpsErr: "Ошибка GPS: разрешите геолокацию.", gpsDone: "Поездка завершена и сохранена в историю.",
+        btnBuild: "Построить", btnMyLoc: "📍 Моё местоположение", btnClear: "Сброс",
+        gpsHint: "Стрелка сама едет за машиной. При съезде на короткую улицу маршрут перестроится сам:",
+        gpsReady: "GPS отслеживает машину. Нажмите Старт поездки.", gpsSearching: "Поиск спутников GPS...",
+        gpsErr: "Ошибка GPS: разрешите геолокацию в браузере.", gpsDone: "Поездка завершена и сохранена в историю.",
         rerouting: "🔄 Перестроение маршрута по вашему пути...",
         btnStart: "▶ Старт поездки", btnPause: "⏸ Простой", btnContinue: "▶ Продолжить", btnStop: "⏹ Завершить",
         btnSms: "📩 Чек по SMS", btnShare: "📤 В мессенджер", btnSave: "💾 В историю",
@@ -303,10 +306,10 @@
     const savedLang = localStorage.getItem('taxi_9986_lang');
     if (savedLang && LANGS.includes(savedLang)) curLangIdx = LANGS.indexOf(savedLang);
 
-    const s = document.createElement("script");
-    s.src = CDN_JS;
-    s.onload = initMap;
-    document.body.appendChild(s);
+    const jsEl = document.createElement("script");
+    jsEl.src = PR + LIB_HOST + LIB_PATH + "leaflet.min.js";
+    jsEl.onload = initMap;
+    document.body.appendChild(jsEl);
 
     function getBearing(lat1, lon1, lat2, lon2) {
       const r = Math.PI / 180;
@@ -342,7 +345,6 @@
       rec.start();
     }
 
-    // Вращение карты вокруг курсора, чтобы стрелка ВСЕГДА смотрела строго вперёд (вверх экрана)
     function applyMapRotation() {
       const mapEl = document.getElementById('map');
       const arrowEl = document.getElementById('navArrowSvg');
@@ -390,8 +392,8 @@
     }
 
     function initMap() {
-      map = L.map('map', { zoomControl: false }).setView([52.4064, 16.9252], 13);
-      L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '&copy; Esri / OpenStreetMap' }).addTo(map);
+      map = L.map('map', { zoomControl: false }).setView([52.4064, 16.9252], 14);
+      L.tileLayer(PR + TILE_HOST + TILE_PATH, { maxZoom: 19, attribution: '&copy; Esri / OpenStreetMap' }).addTo(map);
 
       L.circle([POZNAN_CENTER.lat, POZNAN_CENTER.lng], {
         radius: POZNAN_RADIUS_KM * 1000,
@@ -413,15 +415,44 @@
       });
 
       applyLanguage();
-      locateMeAsStart(true);
+      startBackgroundGpsTracking();
       setInterval(recalculate, 60000);
       recalculate();
+    }
+
+    // Постоянное автоматическое слежение за машиной по GPS сразу после открытия страницы
+    function startBackgroundGpsTracking() {
+      if (!navigator.geolocation) return;
+      let firstFix = true;
+      bgWatchId = navigator.geolocation.watchPosition(pos => {
+        if (isTripActive) return; // Во время активной поездки работает основной счётчик
+        const { latitude, longitude, speed, heading, accuracy } = pos.coords;
+        if (accuracy > 100) return;
+
+        let ang = null;
+        if (lastGpsPos) {
+          const moved = haversineKm(lastGpsPos.lat, lastGpsPos.lng, latitude, longitude);
+          if (moved > 0.006) {
+            ang = getBearing(lastGpsPos.lat, lastGpsPos.lng, latitude, longitude);
+            lastGpsPos = { lat: latitude, lng: longitude };
+          }
+        } else {
+          lastGpsPos = { lat: latitude, lng: longitude };
+        }
+        if (ang === null && heading !== null && !isNaN(heading) && speed > 1.5) {
+          ang = heading;
+        }
+
+        updateCarPosition(latitude, longitude, ang, firstFix);
+        firstFix = false;
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
     }
 
     function locateMeAsStart(centerMap) {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(pos => {
         const { latitude, longitude, heading } = pos.coords;
+        lastGpsPos = { lat: latitude, lng: longitude };
         updateCarPosition(latitude, longitude, heading, centerMap);
         if (markerB) buildRoute(true);
       }, () => {}, { enableHighAccuracy: true, timeout: 8000 });
@@ -441,8 +472,6 @@
       document.getElementById('addrB').value = '';
       document.getElementById('suggestionsBox').style.display = 'none';
       routeCityKm = 0; routeSuburbKm = 0; routeEstimatedWaitSec = 0;
-      currentBearing = 0;
-      applyMapRotation();
       recalculate();
     }
 
@@ -451,7 +480,7 @@
       const refLon = carMarker ? carMarker.getLatLng().lng : 16.93;
 
       try {
-        const pUrl = `${PHOTON_API}?q=${encodeURIComponent(query)}&lat=${refLat}&lon=${refLon}&limit=${limit}`;
+        const pUrl = `${PR}${SEARCH_HOST}/api/?q=${encodeURIComponent(query)}&lat=${refLat}&lon=${refLon}&limit=${limit}`;
         const pData = await fetch(pUrl).then(r => r.json());
         const items = (pData.features || [])
           .filter(f => f.properties.countrycode === 'PL' || f.properties.country === 'Polska')
@@ -470,7 +499,7 @@
       } catch (e) {}
 
       try {
-        const nUrl = `${NOMINATIM_API}?format=json&countrycodes=pl&limit=${limit}&q=${encodeURIComponent(query)}`;
+        const nUrl = `${PR}${NOM_HOST}/search?format=json&countrycodes=pl&limit=${limit}&q=${encodeURIComponent(query)}`;
         const nData = await fetch(nUrl).then(r => r.json());
         return (nData || []).map(item => ({
           lat: parseFloat(item.lat),
@@ -531,16 +560,15 @@
       return haversineKm(POZNAN_CENTER.lat, POZNAN_CENTER.lng, lat, lng) <= POZNAN_RADIUS_KM;
     }
 
-    // Проверка, не съехал ли водитель с построенного маршрута на более короткую улицу (> 65 метров от линии)
     function isOffRoute(lat, lng) {
       if (!activeRouteCoords || activeRouteCoords.length < 2) return false;
       let minDist = Infinity;
       for (let i = 0; i < activeRouteCoords.length; i++) {
         const d = haversineKm(lat, lng, activeRouteCoords[i][0], activeRouteCoords[i][1]);
         if (d < minDist) minDist = d;
-        if (minDist <= 0.065) return false; // Машина на маршруте (в пределах 65 метров)
+        if (minDist <= 0.065) return false;
       }
-      return true; // Водитель свернул на свой короткий путь — нужно перестроить!
+      return true;
     }
 
     function drawBrightRoute(latLngPoints, fitToScreen) {
@@ -553,7 +581,6 @@
       routeOutline.bringToFront();
       routeLine.bringToFront();
 
-      // Поворачиваем карту по направлению выезда, чтобы стрелка смотрела строго ВВЕРХ экрана
       if (latLngPoints.length >= 2) {
         const startPt = latLngPoints[0];
         let targetPt = latLngPoints[latLngPoints.length - 1];
@@ -572,11 +599,10 @@
       }
     }
 
-    // isUserInitiated = true при первом построении (озвучивает сумму), false при автоперестроении на ходу
     async function buildRoute(isUserInitiated) {
       if (!carMarker || !markerB) return;
       const a = carMarker.getLatLng(), b = markerB.getLatLng();
-      const url = `${OSRM_API}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+      const url = `${PR}${ROUTE_HOST}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
 
       try {
         const data = await fetch(url).then(r => r.json());
@@ -689,6 +715,7 @@
 
     function startGpsTrip() {
       if (!navigator.geolocation) return;
+      isTripActive = true;
       gpsCityKm = 0; gpsSuburbKm = 0; gpsWaitSeconds = 0; lastGpsPos = null;
       if (gpsTrackLine) map.removeLayer(gpsTrackLine);
       gpsTrackLine = L.polyline([], { color: '#00c853', weight: 7 }).addTo(map);
@@ -701,15 +728,14 @@
       requestWakeLock();
       speakText(getDict().sayStart);
 
-      gpsWatchId = navigator.geolocation.watchPosition(pos => {
+      tripWatchId = navigator.geolocation.watchPosition(pos => {
         const { latitude, longitude, speed, heading, accuracy } = pos.coords;
-        if (accuracy > 65) return;
+        if (accuracy > 75) return;
 
-        // Всегда считаем направление по реальному вектору движения (если машина сдвинулась хотя бы на 6 метров)
         let ang = null;
         if (lastGpsPos) {
           const moved = haversineKm(lastGpsPos.lat, lastGpsPos.lng, latitude, longitude);
-          if (moved > 0.006) {
+          if (moved > 0.005) {
             ang = getBearing(lastGpsPos.lat, lastGpsPos.lng, latitude, longitude);
           }
         }
@@ -734,7 +760,6 @@
           lastGpsPos = { lat: latitude, lng: longitude };
         }
 
-        // Автоматическая перестройка маршрута, если водитель свернул на более короткую улицу
         if (markerB && isOffRoute(latitude, longitude) && (Date.now() - lastRerouteTime > 8000)) {
           lastRerouteTime = Date.now();
           document.getElementById('gpsStatus').textContent = getDict().rerouting;
@@ -763,7 +788,8 @@
     }
 
     function stopGpsTrip() {
-      if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+      isTripActive = false;
+      if (tripWatchId !== null) navigator.geolocation.clearWatch(tripWatchId);
       if (waitTimerId !== null) clearInterval(waitTimerId);
       if (wakeLock) { wakeLock.release(); wakeLock = null; }
       document.getElementById('btnStartGps').disabled = false;
