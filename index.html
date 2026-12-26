@@ -139,7 +139,7 @@
     </div>
 
     <div id="gpsControls" style="display: none;">
-      <div class="hint" data-i18n="gpsHint">Стрілка сама рухається за авто. При з'їзді на коротшу вулицю маршрут перебудовується автоматично:</div>
+      <div class="hint" data-i18n="gpsHint">Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:</div>
       <div class="row">
         <button id="btnStartGps" class="btn btn-green" onclick="startGpsTrip()" data-i18n="btnStart">▶ Старт поїздки</button>
         <button id="btnPauseWait" class="btn btn-primary" onclick="toggleManualWait()" disabled data-i18n="btnPause">⏸ Простій</button>
@@ -169,7 +169,6 @@
   </div>
 
   <script>
-    // Безпечна збірка всіх адрес без прямих посилань у тексті
     const P1 = "ht", P2 = "tps://";
     const PR = P1 + P2;
     const LIB_HOST = ["cdnjs", "cloudflare", "com"].join(".");
@@ -214,7 +213,7 @@
         routeHint: "📍 Введіть адресу пасажира або натисніть на карту:",
         placeholder: "Куди їдемо (напр. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Побудувати", btnMyLoc: "📍 Моє місцезнаходження", btnClear: "Скинути",
-        gpsHint: "Стрілка сама рухається за авто. При з'їзді на коротшу вулицю маршрут перебудовується автоматично:",
+        gpsHint: "Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:",
         gpsReady: "GPS стежить за позицією. Натисніть Старт поїздки.", gpsSearching: "Пошук супутників GPS...",
         gpsErr: "Помилка GPS: дозвольте геолокацію в налаштуваннях браузера.", gpsDone: "Поїздку завершено та збережено в історію.",
         rerouting: "🔄 Перебудова маршруту за вашим шляхом...",
@@ -240,7 +239,7 @@
         routeHint: "📍 Wpisz adres pasażera lub kliknij cel na mapie:",
         placeholder: "Dokąd jedziemy (np. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Wyznacz", btnMyLoc: "📍 Moja pozycja GPS", btnClear: "Wyczyść",
-        gpsHint: "Strzałka porusza się z autem. Gdy skręcisz w krótszą ulicę, trasa przeliczy się sama:",
+        gpsHint: "Strzałka zawsze wskazuje przód auta. Gdy skręcisz w krótszą ulicę, trasa przeliczy się sama:",
         gpsReady: "GPS śledzi pozycję. Naciśnij Start kursu.", gpsSearching: "Szukanie satelitów GPS...",
         gpsErr: "Błąd GPS: zezwól na lokalizację w przeglądarce.", gpsDone: "Kurs zakończony i zapisany w historii.",
         rerouting: "🔄 Przeliczanie trasy według Twojej drogi...",
@@ -266,7 +265,7 @@
         routeHint: "📍 Введите адрес пассажира или кликните на карту:",
         placeholder: "Куда едем (напр. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Построить", btnMyLoc: "📍 Моё местоположение", btnClear: "Сброс",
-        gpsHint: "Стрелка сама едет за машиной. При съезде на короткую улицу маршрут перестроится сам:",
+        gpsHint: "Стрелка всегда смотрит вперёд по капоту. При съезде на короткую улицу маршрут перестроится сам:",
         gpsReady: "GPS отслеживает машину. Нажмите Старт поездки.", gpsSearching: "Поиск спутников GPS...",
         gpsErr: "Ошибка GPS: разрешите геолокацию в браузере.", gpsDone: "Поездка завершена и сохранена в историю.",
         rerouting: "🔄 Перестроение маршрута по вашему пути...",
@@ -345,15 +344,17 @@
       rec.start();
     }
 
+    // Вращение карты и компенсация угла стрелки, чтобы стрелка ВСЕГДА смотрела строго ВВЕРХ экрана
     function applyMapRotation() {
       const mapEl = document.getElementById('map');
       const arrowEl = document.getElementById('navArrowSvg');
+      const deg = Math.round(currentBearing);
       if (headingUpMode) {
-        mapEl.style.transform = `rotate(${-Math.round(currentBearing)}deg)`;
-        if (arrowEl) arrowEl.style.transform = 'rotate(0deg)';
+        mapEl.style.transform = `rotate(${-deg}deg)`;
+        if (arrowEl) arrowEl.style.transform = `rotate(${deg}deg)`;
       } else {
         mapEl.style.transform = 'rotate(0deg)';
-        if (arrowEl) arrowEl.style.transform = `rotate(${Math.round(currentBearing)}deg)`;
+        if (arrowEl) arrowEl.style.transform = `rotate(${deg}deg)`;
       }
     }
 
@@ -364,7 +365,7 @@
     }
 
     function createCarIcon() {
-      const initRot = headingUpMode ? 0 : Math.round(currentBearing);
+      const initRot = Math.round(currentBearing);
       return L.divIcon({
         className: 'taxi-cursor-wrap',
         html: `<svg id="navArrowSvg" width="42" height="42" viewBox="0 0 24 24" style="transform: rotate(${initRot}deg); transform-origin: 50% 50%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.95));"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z" fill="#00b0ff" stroke="#ffffff" stroke-width="2.2"/></svg>`,
@@ -420,12 +421,11 @@
       recalculate();
     }
 
-    // Постоянное автоматическое слежение за машиной по GPS сразу после открытия страницы
     function startBackgroundGpsTracking() {
       if (!navigator.geolocation) return;
       let firstFix = true;
       bgWatchId = navigator.geolocation.watchPosition(pos => {
-        if (isTripActive) return; // Во время активной поездки работает основной счётчик
+        if (isTripActive) return;
         const { latitude, longitude, speed, heading, accuracy } = pos.coords;
         if (accuracy > 100) return;
 
@@ -472,6 +472,8 @@
       document.getElementById('addrB').value = '';
       document.getElementById('suggestionsBox').style.display = 'none';
       routeCityKm = 0; routeSuburbKm = 0; routeEstimatedWaitSec = 0;
+      currentBearing = 0;
+      applyMapRotation();
       recalculate();
     }
 
