@@ -52,8 +52,8 @@ select,input[type="text"]{flex:1;min-width:140px}
 <div id="loginScreen" class="login-overlay">
   <div class="login-card">
     <h2>🚖 TAXI FOX</h2>
-    <p id="loginSubtitle">Введіть ваш персональний PIN-код водія для виходу на лінію:</p>
-    <input type="text" id="pinInput" placeholder="PIN (напр. c641)" autocomplete="off">
+    <p id="loginSubtitle">Введіть ваш персональний PIN-код водія:</p>
+    <input type="text" id="pinInput" placeholder="PIN (напр. 6410)" autocomplete="off">
     <button id="btnLogin" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;" onclick="verifyPin()">Увійти на зміну</button>
     <div id="loginError" class="login-err"></div>
   </div>
@@ -142,8 +142,8 @@ select,input[type="text"]{flex:1;min-width:140px}
 </div>
 
 <script>
-// === ВСТАВЬТЕ ВАШУ ССЫЛКУ ИЗ APPS SCRIPT НИЖЕ ВНУТРЬ КАВЫЧЕК ===
-const DISPATCH_URL ="https://script.google.com/macros/library/d/1b1k81ql2-iwKmLjPVpHpm9j51zFzRLtXBjorHqBMDgZepy5MkPs0ZBHs/2"
+// === ВСТАВЬТЕ ССЫЛКУ ИЗ НОВОЙ ТАБЛИЦЫ (APPS SCRIPT -> ВЕБ-ПРИЛОЖЕНИЕ URL) НИЖЕ ВНУТРЬ КАВЫЧЕК ===
+const DISPATCH_URL = "ВСТАВЬТЕ_СЮДА_ССЫЛКУ_ИЗ_APPS_SCRIPT";
 
 const PR = ["ht","tps://"].join("");
 const LIB = PR + ["cdnjs","cloudflare","com"].join(".") + "/ajax/libs/leaflet/1.9.4/";
@@ -161,11 +161,10 @@ let driverAuth = JSON.parse(localStorage.getItem('taxi_fox_driver') || 'null');
 async function callDispatch(payload) {
   if (!DISPATCH_URL || DISPATCH_URL.indexOf("http") !== 0) return { ok: false, err: "NO_URL" };
   try {
-    const res = await fetch(DISPATCH_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
+    const qs = Object.keys(payload).map(function(k) {
+      return encodeURIComponent(k) + "=" + encodeURIComponent(payload[k]);
+    }).join("&");
+    const res = await fetch(DISPATCH_URL + "?" + qs);
     return await res.json();
   } catch (e) { return { ok: false, err: "NET" }; }
 }
