@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>TAXI FOX № 9986</title>
+<title>TAXI FOX — Диспетчерская система</title>
 <style>
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 body{margin:0;padding:0;background:#121212;color:#f5f5f5;display:flex;flex-direction:column;min-height:100vh}
+.login-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:#121212;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{background:#1e1e1e;border:2px solid #f5b400;border-radius:14px;padding:24px;width:100%;max-width:360px;text-align:center}
+.login-card h2{margin:0 0 8px;color:#f5b400;font-size:20px}
+.login-card p{margin:0 0 16px;color:#bbb;font-size:13px}
+.login-card input{width:100%;padding:12px;border-radius:8px;border:1px solid #555;background:#2c2c2c;color:#fff;font-size:18px;text-align:center;margin-bottom:12px;letter-spacing:2px}
+.login-err{color:#ff5252;font-size:13px;margin-top:10px;min-height:18px;font-weight:600}
 .meter-header{background:#1e1e1e;padding:10px 14px;border-bottom:2px solid #f5b400;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:1000}
 .price-box{background:#000;border:2px solid #333;border-radius:10px;padding:6px 14px;min-width:140px;text-align:right}
 .price-label{font-size:10px;color:#aaa;text-transform:uppercase}
@@ -14,11 +20,11 @@ body{margin:0;padding:0;background:#121212;color:#f5f5f5;display:flex;flex-direc
 .stats-grid{display:flex;gap:10px;font-size:12px;flex-wrap:wrap}
 .stat-item span{display:block;font-size:10px;color:#999}
 .stat-item strong{font-size:14px;color:#fff}
-.map-wrapper{position:relative;width:100%;height:330px;overflow:hidden;background:#1f2428;z-index:1}
+.map-wrapper{position:relative;width:100%;height:335px;overflow:hidden;background:#1f2428;z-index:1}
 #map{position:absolute;top:-35%;left:-35%;width:170%;height:170%;transition:transform .5s ease-out;transform-origin:50% 50%}
 .map-mode-btn{position:absolute;top:10px;right:10px;z-index:900;background:rgba(20,20,20,.92);color:#f5b400;border:1px solid #f5b400;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer}
 .nav-banner{position:absolute;top:10px;left:10px;right:125px;z-index:900;background:rgba(18,18,18,.94);color:#fff;border-left:4px solid #00e676;border-radius:6px;padding:7px 10px;font-size:13px;font-weight:700;display:none}
-.lang-btn{background:#2c2c2c;color:#fff;border:1px solid #555;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;margin-left:6px}
+.lang-btn{background:#2c2c2c;color:#fff;border:1px solid #555;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px}
 .controls{background:#1e1e1e;padding:12px 14px;border-top:1px solid #333;flex:1;z-index:10}
 .tabs{display:flex;gap:8px;margin-bottom:10px}
 .tab-btn{flex:1;padding:10px;border:none;border-radius:8px;background:#2c2c2c;color:#ccc;font-weight:600;cursor:pointer;font-size:13px}
@@ -35,11 +41,6 @@ select,input[type="text"]{flex:1;min-width:140px}
 .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#f5b400;color:#000}
 .hint{font-size:12px;color:#aaa;margin:4px 0 8px}
 .receipt-bar{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
-.history-box{background:#161616;border:1px solid #333;border-radius:10px;padding:12px;margin-top:14px}
-.history-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #2c2c2c;padding-bottom:8px;margin-bottom:8px}
-.shift-summary{font-size:13px;color:#00e676;font-weight:700}
-.history-list{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto}
-.history-item{background:#222;border-left:3px solid #f5b400;border-radius:6px;padding:8px 10px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .btn-mini{padding:6px 8px;font-size:11px;border-radius:5px;border:none;font-weight:700;cursor:pointer}
 .suggestions{position:absolute;top:44px;left:0;right:0;background:#252525;border:1px solid #f5b400;border-radius:8px;z-index:2000;max-height:200px;overflow-y:auto;display:none}
 .suggestion-item{padding:10px 12px;border-bottom:1px solid #333;cursor:pointer;font-size:13px;color:#fff}
@@ -47,12 +48,24 @@ select,input[type="text"]{flex:1;min-width:140px}
 </style>
 </head>
 <body>
+
+<div id="loginScreen" class="login-overlay">
+  <div class="login-card">
+    <h2>🚖 TAXI FOX</h2>
+    <p id="loginSubtitle">Введіть ваш персональний PIN-код водія для виходу на лінію:</p>
+    <input type="text" id="pinInput" placeholder="PIN (напр. c641)" autocomplete="off">
+    <button id="btnLogin" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;" onclick="verifyPin()">Увійти на зміну</button>
+    <div id="loginError" class="login-err"></div>
+  </div>
+</div>
+
 <div class="meter-header">
   <div>
-    <div style="font-weight:700;font-size:14px;color:#f5b400;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
-      <span>TAXI FOX № 9986</span>
+    <div style="font-weight:700;font-size:13px;color:#f5b400;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+      <span id="driverBadge">TAXI FOX</span>
       <span id="activeTariffBadge" class="badge">5.00 / 10 zł</span>
       <button class="lang-btn" id="langToggleBtn" onclick="cycleLanguage()">🌐 UA</button>
+      <button class="lang-btn" style="border-color:#ff5252;color:#ff8a80;" onclick="logoutDriver()" title="Вийти">🚪</button>
     </div>
     <div class="stats-grid" style="margin-top:5px;">
       <div class="stat-item"><span data-i18n="totalKm">Всього км</span><strong id="distDisplay">0.00 km</strong></div>
@@ -114,7 +127,7 @@ select,input[type="text"]{flex:1;min-width:140px}
     </div>
   </div>
   <div id="gpsControls" style="display:none;">
-    <div class="hint" data-i18n="gpsHint">Голос попереджає про повороти (~за 1 км та 300 м) і перебудовує маршрут:</div>
+    <div class="hint" data-i18n="gpsHint">Після завершення поїздки звіт автоматично передається диспетчеру:</div>
     <div class="row">
       <button id="btnStartGps" class="btn btn-green" onclick="startGpsTrip()" data-i18n="btnStart">▶ Старт поїздки</button>
       <button id="btnPauseWait" class="btn btn-primary" onclick="toggleManualWait()" disabled data-i18n="btnPause">⏸ Простій</button>
@@ -123,23 +136,15 @@ select,input[type="text"]{flex:1;min-width:140px}
     <div id="gpsStatus" class="hint" style="color:#f5b400;" data-i18n="gpsReady">Готовий до запуску GPS...</div>
   </div>
   <div class="receipt-bar">
-    <button class="btn btn-blue" onclick="sendCurrentSms()" data-i18n="btnSms">📩 Чек SMS</button>
-    <button class="btn btn-gray" onclick="shareCurrentReceipt()" data-i18n="btnShare">📤 Месенджер</button>
-    <button class="btn btn-gray" onclick="saveCurrentToHistory()" data-i18n="btnSave">💾 В історію</button>
-  </div>
-  <div class="history-box">
-    <div class="history-header">
-      <div>
-        <div style="font-weight:700;font-size:14px;color:#f5b400;" data-i18n="histTitle">📋 Історія за зміну</div>
-        <div id="shiftSummary" class="shift-summary">0 | 0.0 km | 0.00 zł</div>
-      </div>
-      <button class="btn-mini btn-red" onclick="clearHistory()" data-i18n="btnClearHist">Очистити</button>
-    </div>
-    <div id="historyList" class="history-list"><div class="hint" data-i18n="noTrips">Немає поїздок.</div></div>
+    <button class="btn btn-blue" onclick="sendCurrentSms()" data-i18n="btnSms">📩 Чек пасажиру (SMS)</button>
+    <button class="btn btn-gray" onclick="shareCurrentReceipt()" data-i18n="btnShare">📤 У месенджер</button>
   </div>
 </div>
 
 <script>
+// === ВСТАВЬТЕ ВАШУ ССЫЛКУ ИЗ APPS SCRIPT НИЖЕ ВНУТРЬ КАВЫЧЕК ===
+const DISPATCH_URL = "AKfycbyNeyzEEYnvUGeU2PbbMwoxcVCEQoWspikiUpzUhgPT-bFWJr1IJ392SkLoKeTF3lBSOA";
+
 const PR = ["ht","tps://"].join("");
 const LIB = PR + ["cdnjs","cloudflare","com"].join(".") + "/ajax/libs/leaflet/1.9.4/";
 const TILES = PR + ["server","arcgisonline","com"].join(".") + "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
@@ -150,7 +155,62 @@ const OSRM = PR + ["router","project-osrm","org"].join(".") + "/route/v1/driving
 const cssEl = document.createElement("link");
 cssEl.rel = "stylesheet"; cssEl.href = LIB + "leaflet.min.css"; document.head.appendChild(cssEl);
 
-const START_FEE = 11.00, WAIT_RATE_SEC = 50.00 / 3600, POZNAN_CENTER = {lat:52.4082,lng:16.9335}, POZNAN_RADIUS_KM = 9.5, STORAGE_KEY = 'taxi_9986_history_v1';
+const START_FEE = 11.00, WAIT_RATE_SEC = 50.00 / 3600, POZNAN_CENTER = {lat:52.4082,lng:16.9335}, POZNAN_RADIUS_KM = 9.5;
+let driverAuth = JSON.parse(localStorage.getItem('taxi_fox_driver') || 'null');
+
+async function callDispatch(payload) {
+  if (!DISPATCH_URL || DISPATCH_URL.indexOf("http") !== 0) return { ok: false, err: "NO_URL" };
+  try {
+    const res = await fetch(DISPATCH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  } catch (e) { return { ok: false, err: "NET" }; }
+}
+
+async function verifyPin() {
+  const pin = document.getElementById('pinInput').value.trim();
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('btnLogin');
+  if (!pin) return;
+  btn.disabled = true; errEl.textContent = "⏳ Перевірка допуску...";
+  const res = await callDispatch({ action: "check", pin: pin });
+  btn.disabled = false;
+  if (res && res.ok) {
+    driverAuth = { pin: pin, call: res.call, name: res.name };
+    localStorage.setItem('taxi_fox_driver', JSON.stringify(driverAuth));
+    errEl.textContent = "";
+    unlockApp();
+  } else {
+    errEl.textContent = "⛔ Доступ закрито диспетчером або невірний PIN!";
+  }
+}
+
+function logoutDriver() {
+  localStorage.removeItem('taxi_fox_driver');
+  driverAuth = null;
+  document.getElementById('pinInput').value = "";
+  document.getElementById('loginScreen').style.display = "flex";
+}
+
+function unlockApp() {
+  if (!driverAuth) return;
+  document.getElementById('loginScreen').style.display = "none";
+  document.getElementById('driverBadge').textContent = "№ " + driverAuth.call + " · " + driverAuth.name;
+}
+
+if (driverAuth) {
+  unlockApp();
+  callDispatch({ action: "check", pin: driverAuth.pin }).then(function(res) {
+    if (res && res.ok === false && res.err !== "NET") {
+      logoutDriver();
+      document.getElementById('loginError').textContent = "⛔ Виїзд на роботу заборонено диспетчером!";
+    }
+  });
+}
+
 let map, currentMode = 'route', routeCityKm = 0, routeSuburbKm = 0, routeEstimatedWaitSec = 0;
 let gpsCityKm = 0, gpsSuburbKm = 0, gpsWaitSeconds = 0, manualWait = false;
 let carMarker = null, markerB = null, routeLine = null, routeOutline = null, activeRouteCoords = [], routeSteps = [];
@@ -160,13 +220,13 @@ let wakeLock = null, typingTimer = null, lastRerouteTime = 0, currentBearing = 0
 const LANGS = ['ua','pl','ru'];
 let curLangIdx = 0;
 const I18N = {
-  ua:{btnLang:"🌐 UA",totalKm:"Всього км",cityKm:"Познань (I)",suburbKm:"За місто (II)",wait:"Очікування",toPay:"Разом до сплати",tabRoute:"🗺️ Маршрут (А → Б)",tabGps:"🚖 Живий GPS",optAuto:"🤖 Авто по зонах (Познань 5/7.50 → За місто 10/15)",optT1:"Taryfa 1 — Місто День (5.00 zł)",optT2:"Taryfa 2 — Місто Ніч (7.50 zł)",optT3:"Taryfa 3 — За місто День (10.00 zł)",optT4:"Taryfa 4 — За місто Ніч (15.00 zł)",holiday:"Нд / Свято",doubleRate:"🔄 Зворотний курс / затори (×2)",rushFrom:"Пік з",rushTo:"до",lights:"Світлофори",voiceNav:"🔊 Підказки",routeHint:"📍 Введіть адресу або натисніть на карту:",placeholder:"Куди їдемо (Poznań, Oborniki...)",btnBuild:"Побудувати",btnMyLoc:"📍 Моя позиція",btnClear:"Скинути",gpsHint:"Голос попереджає про повороти (~за 1 км та 300 м) і перебудовує маршрут:",gpsReady:"GPS готовий. Натисніть Старт.",gpsSearching:"Пошук GPS...",gpsErr:"Дозвольте геолокацію.",gpsDone:"Поїздку завершено.",rerouting:"🔄 Перебудова маршруту...",btnStart:"▶ Старт поїздки",btnPause:"⏸ Простій",btnContinue:"▶ Далі",btnStop:"⏹ Завершити",btnSms:"📩 Чек SMS",btnShare:"📤 Месенджер",btnSave:"💾 В історію",histTitle:"📋 Історія за зміну",btnClearHist:"Очистити",noTrips:"Немає поїздок.",headUp:"🧭 Курс вгору",northUp:"🧭 Північ вгорі",zone1:"Познань (I)",zone2:"За місто (II)",typeGps:"GPS",typeRoute:"Маршрут",notFound:"Адресу не знайдено",speechLang:"uk-UA",sayTest:"Голосові підказки працюють. Через один кілометр поверніть праворуч.",sayRoute:function(k,p){return "Маршрут "+k+" кілометрів. До сплати "+p+" злотих.";},sayStart:"Поїздку розпочато",sayStop:function(p){return "Поїздку завершено. Разом "+p+" злотих.";},in1km:"Через один кілометр",in300m:"Через триста метрів",turnRight:"поверніть праворуч",turnLeft:"поверніть ліворуч",slightRight:"тримайтесь правіше",slightLeft:"тримайтесь лівіше",offRamp:"з'їзд з траси",roundabout:"на кільці виїзд",uturn:"розверніться",arrive:"ви прибули в пункт призначення"},
-  pl:{btnLang:"🌐 PL",totalKm:"Dystans",cityKm:"Poznań (I)",suburbKm:"Poza (II)",wait:"Postój",toPay:"Do zapłaty",tabRoute:"🗺️ Trasa (A → B)",tabGps:"🚖 Taksometr GPS",optAuto:"🤖 Auto strefy (Poznań 5/7.50 → Poza 10/15)",optT1:"Taryfa 1 — Miasto Dzień (5.00 zł)",optT2:"Taryfa 2 — Miasto Noc (7.50 zł)",optT3:"Taryfa 3 — Poza Dzień (10.00 zł)",optT4:"Taryfa 4 — Poza Noc (15.00 zł)",holiday:"Nd / Święto",doubleRate:"🔄 Kurs powrotny / korki (×2)",rushFrom:"Szczyt od",rushTo:"do",lights:"Światła",voiceNav:"🔊 Głos",routeHint:"📍 Wpisz adres lub kliknij na mapie:",placeholder:"Dokąd jedziemy (Poznań, Oborniki...)",btnBuild:"Wyznacz",btnMyLoc:"📍 Moja pozycja",btnClear:"Wyczyść",gpsHint:"Głos uprzedza o skrętach (~za 1 km i 300 m) i przelicza trasę:",gpsReady:"GPS gotowy. Naciśnij Start.",gpsSearching:"Szukanie GPS...",gpsErr:"Zezwól na lokalizację.",gpsDone:"Kurs zakończony.",rerouting:"🔄 Przeliczanie trasy...",btnStart:"▶ Start kursu",btnPause:"⏸ Postój",btnContinue:"▶ Dalej",btnStop:"⏹ Zakończ",btnSms:"📩 Rachunek SMS",btnShare:"📤 Udostępnij",btnSave:"💾 Zapisz",histTitle:"📋 Historia zmiany",btnClearHist:"Wyczyść",noTrips:"Brak kursów.",headUp:"🧭 Kierunek jazdy",northUp:"🧭 Północ u góry",zone1:"Poznań (I)",zone2:"Poza (II)",typeGps:"GPS",typeRoute:"Trasa",notFound:"Nie znaleziono adresu",speechLang:"pl-PL",sayTest:"Komunikaty głosowe działają. Za jeden kilometr skręć w prawo.",sayRoute:function(k,p){return "Trasa "+k+" kilometrów. Do zapłaty "+p+" złotych.";},sayStart:"Kurs rozpoczęty",sayStop:function(p){return "Kurs zakończony. Razem "+p+" złotych.";},in1km:"Za jeden kilometr",in300m:"Za trzysta metrów",turnRight:"skręć w prawo",turnLeft:"skręć w lewo",slightRight:"trzymaj się prawej strony",slightLeft:"trzymaj się lewej strony",offRamp:"zjazd z trasy",roundabout:"na rondzie zjazd",uturn:"zawróć",arrive:"jesteś u celu"},
-  ru:{btnLang:"🌐 RU",totalKm:"Всего км",cityKm:"Познань (I)",suburbKm:"За город (II)",wait:"Ожидание",toPay:"Итого к оплате",tabRoute:"🗺️ Маршрут (А → Б)",tabGps:"🚖 Живой GPS",optAuto:"🤖 Авто по зонам (Познань 5/7.50 → За город 10/15)",optT1:"Taryfa 1 — Город День (5.00 zł)",optT2:"Taryfa 2 — Город Ночь (7.50 zł)",optT3:"Taryfa 3 — За город День (10.00 zł)",optT4:"Taryfa 4 — За город Ночь (15.00 zł)",holiday:"Вс / Праздник",doubleRate:"🔄 Обратный курс / пробки (×2)",rushFrom:"Пик с",rushTo:"до",lights:"Светофоры",voiceNav:"🔊 Подсказки",routeHint:"📍 Введите адрес или кликните на карту:",placeholder:"Куда едем (Poznań, Oborniki...)",btnBuild:"Построить",btnMyLoc:"📍 Моя позиция",btnClear:"Сброс",gpsHint:"Голос предупреждает о поворотах (~за 1 км и 300 м) и перестраивает путь:",gpsReady:"GPS готов. Нажмите Старт.",gpsSearching:"Поиск GPS...",gpsErr:"Разрешите геолокацию.",gpsDone:"Поездка завершена.",rerouting:"🔄 Перестроение маршрута...",btnStart:"▶ Старт поездки",btnPause:"⏸ Простой",btnContinue:"▶ Далее",btnStop:"⏹ Завершить",btnSms:"📩 Чек SMS",btnShare:"📤 Месенджер",btnSave:"💾 В историю",histTitle:"📋 История за смену",btnClearHist:"Очистить",noTrips:"Нет поездок.",headUp:"🧭 Курс вверх",northUp:"🧭 Север вверх",zone1:"Познань (I)",zone2:"За город (II)",typeGps:"GPS",typeRoute:"Маршрут",notFound:"Адрес не найден",speechLang:"ru-RU",sayTest:"Голосовые подсказки работают. Через один километр поверните направо.",sayRoute:function(k,p){return "Маршрут "+k+" километров. К оплате "+p+" злотых.";},sayStart:"Поездка началась",sayStop:function(p){return "Поездка завершена. Итого "+p+" злотых.";},in1km:"Через один километр",in300m:"Через триста метров",turnRight:"поверните направо",turnLeft:"поверните налево",slightRight:"держитесь правее",slightLeft:"держитесь левее",offRamp:"съезд с трассы",roundabout:"на кольце съезд",uturn:"развернитесь",arrive:"вы прибыли в пункт назначения"}
+  ua:{btnLang:"🌐 UA",totalKm:"Всього км",cityKm:"Познань (I)",suburbKm:"За місто (II)",wait:"Очікування",toPay:"Разом до сплати",tabRoute:"🗺️ Маршрут (А → Б)",tabGps:"🚖 Живий GPS",optAuto:"🤖 Авто по зонах (Познань 5/7.50 → За місто 10/15)",optT1:"Taryfa 1 — Місто День (5.00 zł)",optT2:"Taryfa 2 — Місто Ніч (7.50 zł)",optT3:"Taryfa 3 — За місто День (10.00 zł)",optT4:"Taryfa 4 — За місто Ніч (15.00 zł)",holiday:"Нд / Свято",doubleRate:"🔄 Зворотний курс / затори (×2)",rushFrom:"Пік з",rushTo:"до",lights:"Світлофори",voiceNav:"🔊 Підказки",routeHint:"📍 Введіть адресу або натисніть на карту:",placeholder:"Куди їдемо (Poznań, Oborniki...)",btnBuild:"Побудувати",btnMyLoc:"📍 Моя позиція",btnClear:"Скинути",gpsHint:"Після завершення поїздки звіт автоматично передається диспетчеру:",gpsReady:"GPS готовий. Натисніть Старт.",gpsSearching:"Перевірка допуску та GPS...",gpsErr:"Дозвольте геолокацію.",gpsDone:"✅ Поїздку завершено та передано диспетчеру!",rerouting:"🔄 Перебудова маршруту...",btnStart:"▶ Старт поїздки",btnPause:"⏸ Простій",btnContinue:"▶ Далі",btnStop:"⏹ Завершити",btnSms:"📩 Чек пасажиру (SMS)",btnShare:"📤 У месенджер",headUp:"🧭 Курс вгору",northUp:"🧭 Північ вгорі",zone1:"Познань (I)",zone2:"За місто (II)",notFound:"Адресу не знайдено",speechLang:"uk-UA",sayTest:"Голосові підказки працюють. Через один кілометр поверніть праворуч.",sayRoute:function(k,p){return "Маршрут "+k+" кілометрів. До сплати "+p+" злотих.";},sayStart:"Поїздку розпочато",sayStop:function(p){return "Поїздку завершено. Разом "+p+" злотих.";},in1km:"Через один кілометр",in300m:"Через триста метрів",turnRight:"поверніть праворуч",turnLeft:"поверніть ліворуч",slightRight:"тримайтесь правіше",slightLeft:"тримайтесь лівіше",offRamp:"з'їзд з траси",roundabout:"на кільці виїзд",uturn:"розверніться",arrive:"ви прибули в пункт призначення"},
+  pl:{btnLang:"🌐 PL",totalKm:"Dystans",cityKm:"Poznań (I)",suburbKm:"Poza (II)",wait:"Postój",toPay:"Do zapłaty",tabRoute:"🗺️ Trasa (A → B)",tabGps:"🚖 Taksometr GPS",optAuto:"🤖 Auto strefy (Poznań 5/7.50 → Poza 10/15)",optT1:"Taryfa 1 — Miasto Dzień (5.00 zł)",optT2:"Taryfa 2 — Miasto Noc (7.50 zł)",optT3:"Taryfa 3 — Poza Dzień (10.00 zł)",optT4:"Taryfa 4 — Poza Noc (15.00 zł)",holiday:"Nd / Święto",doubleRate:"🔄 Kurs powrotny / korki (×2)",rushFrom:"Szczyt od",rushTo:"do",lights:"Światła",voiceNav:"🔊 Głos",routeHint:"📍 Wpisz adres lub kliknij na mapie:",placeholder:"Dokąd jedziemy (Poznań, Oborniki...)",btnBuild:"Wyznacz",btnMyLoc:"📍 Moja pozycja",btnClear:"Wyczyść",gpsHint:"Po zakończeniu kursu raport trafia automatycznie do dyspozytora:",gpsReady:"GPS gotowy. Naciśnij Start.",gpsSearching:"Sprawdzanie zgody i GPS...",gpsErr:"Zezwól na lokalizację.",gpsDone:"✅ Kurs zakończony i wysłany do dyspozytora!",rerouting:"🔄 Przeliczanie trasy...",btnStart:"▶ Start kursu",btnPause:"⏸ Postój",btnContinue:"▶ Dalej",btnStop:"⏹ Zakończ",btnSms:"📩 Rachunek SMS",btnShare:"📤 Udostępnij",headUp:"🧭 Kierunek jazdy",northUp:"🧭 Północ u góry",zone1:"Poznań (I)",zone2:"Poza (II)",notFound:"Nie znaleziono adresu",speechLang:"pl-PL",sayTest:"Komunikaty głosowe działają. Za jeden kilometr skręć w prawo.",sayRoute:function(k,p){return "Trasa "+k+" kilometrów. Do zapłaty "+p+" złotych.";},sayStart:"Kurs rozpoczęty",sayStop:function(p){return "Kurs zakończony. Razem "+p+" złotych.";},in1km:"Za jeden kilometr",in300m:"Za trzysta metrów",turnRight:"skręć w prawo",turnLeft:"skręć w lewo",slightRight:"trzymaj się prawej strony",slightLeft:"trzymaj się lewej strony",offRamp:"zjazd z trasy",roundabout:"na rondzie zjazd",uturn:"zawróć",arrive:"jesteś u celu"},
+  ru:{btnLang:"🌐 RU",totalKm:"Всего км",cityKm:"Познань (I)",suburbKm:"За город (II)",wait:"Ожидание",toPay:"Итого к оплате",tabRoute:"🗺️ Маршрут (А → Б)",tabGps:"🚖 Живой GPS",optAuto:"🤖 Авто по зонам (Познань 5/7.50 → За город 10/15)",optT1:"Taryfa 1 — Город День (5.00 zł)",optT2:"Taryfa 2 — Город Ночь (7.50 zł)",optT3:"Taryfa 3 — За город День (10.00 zł)",optT4:"Taryfa 4 — За город Ночь (15.00 zł)",holiday:"Вс / Праздник",doubleRate:"🔄 Обратный курс / пробки (×2)",rushFrom:"Пик с",rushTo:"до",lights:"Светофоры",voiceNav:"🔊 Подсказки",routeHint:"📍 Введите адрес или кликните на карту:",placeholder:"Куда едем (Poznań, Oborniki...)",btnBuild:"Построить",btnMyLoc:"📍 Моя позиция",btnClear:"Сброс",gpsHint:"После завершения поездки отчёт автоматически уходит диспетчеру:",gpsReady:"GPS готов. Нажмите Старт.",gpsSearching:"Проверка допуска и GPS...",gpsErr:"Разрешите геолокацию.",gpsDone:"✅ Поездка завершена и передана диспетчеру!",rerouting:"🔄 Перестроение маршрута...",btnStart:"▶ Старт поездки",btnPause:"⏸ Простой",btnContinue:"▶ Далее",btnStop:"⏹ Завершить",btnSms:"📩 Чек пассажиру (SMS)",btnShare:"📤 В мессенджер",headUp:"🧭 Курс вверх",northUp:"🧭 Север вверх",zone1:"Познань (I)",zone2:"За город (II)",notFound:"Адрес не найден",speechLang:"ru-RU",sayTest:"Голосовые подсказки работают. Через один километр поверните направо.",sayRoute:function(k,p){return "Маршрут "+k+" километров. К оплате "+p+" злотых.";},sayStart:"Поездка началась",sayStop:function(p){return "Поездка завершена. Итого "+p+" злотых.";},in1km:"Через один километр",in300m:"Через триста метров",turnRight:"поверните направо",turnLeft:"поверните налево",slightRight:"держитесь правее",slightLeft:"держитесь левее",offRamp:"съезд с трассы",roundabout:"на кольце съезд",uturn:"развернитесь",arrive:"вы прибыли в пункт назначения"}
 };
 function getDict(){return I18N[LANGS[curLangIdx]]}
 function cycleLanguage(){curLangIdx=(curLangIdx+1)%LANGS.length;localStorage.setItem('taxi_9986_lang',LANGS[curLangIdx]);applyLanguage()}
-function applyLanguage(){const d=getDict();document.getElementById('langToggleBtn').textContent=d.btnLang;document.getElementById('addrB').placeholder=d.placeholder;document.getElementById('headingModeBtn').textContent=headingUpMode?d.headUp:d.northUp;document.querySelectorAll('[data-i18n]').forEach(function(e){const k=e.getAttribute('data-i18n');if(d[k])e.textContent=d[k]});renderHistory()}
+function applyLanguage(){const d=getDict();document.getElementById('langToggleBtn').textContent=d.btnLang;document.getElementById('addrB').placeholder=d.placeholder;document.getElementById('headingModeBtn').textContent=headingUpMode?d.headUp:d.northUp;document.querySelectorAll('[data-i18n]').forEach(function(e){const k=e.getAttribute('data-i18n');if(d[k])e.textContent=d[k]})}
 const savedLang=localStorage.getItem('taxi_9986_lang');if(savedLang&&LANGS.includes(savedLang))curLangIdx=LANGS.indexOf(savedLang);
 
 const jsEl=document.createElement("script");jsEl.src=LIB+"leaflet.min.js";jsEl.onload=initMap;document.body.appendChild(jsEl);
@@ -298,10 +358,16 @@ function recalculate(){const d=getCurrentTripData();document.getElementById('act
 function switchMode(m,b){currentMode=m;document.querySelectorAll('.tab-btn').forEach(function(x){x.classList.remove('active')});b.classList.add('active');document.getElementById('routeControls').style.display=m==='route'?'block':'none';document.getElementById('gpsControls').style.display=m==='gps'?'block':'none';recalculate()}
 async function requestWakeLock(){try{if('wakeLock'in navigator)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
 
-function startGpsTrip(){
-  if(!navigator.geolocation)return;isTripActive=true;gpsCityKm=0;gpsSuburbKm=0;gpsWaitSeconds=0;lastGpsPos=null;
+async function startGpsTrip(){
+  if(!navigator.geolocation)return;
+  if(driverAuth){
+    document.getElementById('gpsStatus').textContent=getDict().gpsSearching;
+    const chk=await callDispatch({action:"check",pin:driverAuth.pin});
+    if(chk && chk.ok===false && chk.err!=="NET"){logoutDriver();document.getElementById('loginError').textContent="⛔ Виїзд на роботу заборонено диспетчером!";return}
+  }
+  isTripActive=true;gpsCityKm=0;gpsSuburbKm=0;gpsWaitSeconds=0;lastGpsPos=null;
   if(gpsTrackLine)map.removeLayer(gpsTrackLine);gpsTrackLine=L.polyline([],{color:'#00c853',weight:7}).addTo(map);gpsTrackLine.bringToFront();
-  document.getElementById('btnStartGps').disabled=true;document.getElementById('btnPauseWait').disabled=false;document.getElementById('btnStopGps').disabled=false;document.getElementById('gpsStatus').textContent=getDict().gpsSearching;
+  document.getElementById('btnStartGps').disabled=true;document.getElementById('btnPauseWait').disabled=false;document.getElementById('btnStopGps').disabled=false;
   requestWakeLock();speakText(getDict().sayStart);
   tripWatchId=navigator.geolocation.watchPosition(function(pos){
     const lat=pos.coords.latitude,lng=pos.coords.longitude,spd=pos.coords.speed,hdg=pos.coords.heading;if(pos.coords.accuracy>75)return;
@@ -317,26 +383,23 @@ function startGpsTrip(){
   waitTimerId=setInterval(function(){if(manualWait||currentSpeedKmh<5){gpsWaitSeconds++;recalculate()}},1000);
 }
 function toggleManualWait(){manualWait=!manualWait;document.getElementById('btnPauseWait').textContent=manualWait?getDict().btnContinue:getDict().btnPause}
-function stopGpsTrip(){
+
+async function stopGpsTrip(){
   isTripActive=false;if(tripWatchId!==null)navigator.geolocation.clearWatch(tripWatchId);if(waitTimerId!==null)clearInterval(waitTimerId);if(wakeLock){wakeLock.release();wakeLock=null}
-  document.getElementById('btnStartGps').disabled=false;document.getElementById('btnPauseWait').disabled=true;document.getElementById('btnStopGps').disabled=true;document.getElementById('gpsStatus').textContent=getDict().gpsDone;
-  speakText(getDict().sayStop(Math.round(getCurrentTripData().total)));saveCurrentToHistory();
+  document.getElementById('btnStartGps').disabled=false;document.getElementById('btnPauseWait').disabled=true;document.getElementById('btnStopGps').disabled=true;
+  const d=getCurrentTripData();
+  speakText(getDict().sayStop(Math.round(d.total)));
+  if(driverAuth){
+    const ns=new Date().toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    await callDispatch({action:"saveTrip",pin:driverAuth.pin,date:ns,totalKm:d.totalKm.toFixed(2),cityKm:d.cityKm.toFixed(2),suburbKm:d.suburbKm.toFixed(2),waitStr:d.waitStr,total:d.total.toFixed(2)});
+  }
+  document.getElementById('gpsStatus').textContent=getDict().gpsDone;
 }
 
-function formatReceiptText(t){return'TAXI FOX POZNAN № 9986\nData: '+t.date+'\nDystans: '+t.totalKm.toFixed(2)+' km (Poznan: '+t.cityKm.toFixed(2)+' km, Poza: '+t.suburbKm.toFixed(2)+' km)\nPostoj: '+t.waitStr+'\nDO ZAPLATY: '+t.total.toFixed(2)+' PLN\nDziekujemy za przejazd!'}
+function formatReceiptText(t){const cs=driverAuth?driverAuth.call:'9986';return'TAXI FOX POZNAN № '+cs+'\nData: '+t.date+'\nDystans: '+t.totalKm.toFixed(2)+' km (Poznan: '+t.cityKm.toFixed(2)+' km, Poza: '+t.suburbKm.toFixed(2)+' km)\nPostoj: '+t.waitStr+'\nDO ZAPLATY: '+t.total.toFixed(2)+' PLN\nDziekujemy za przejazd!'}
 function openSmsWithText(txt){window.location.href='sms:?body='+encodeURIComponent(txt)}
 function sendCurrentSms(){const d=getCurrentTripData(),ns=new Date().toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});openSmsWithText(formatReceiptText({date:ns,totalKm:d.totalKm,cityKm:d.cityKm,suburbKm:d.suburbKm,waitStr:d.waitStr,total:d.total}))}
-async function shareCurrentReceipt(){const d=getCurrentTripData(),ns=new Date().toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),txt=formatReceiptText({date:ns,totalKm:d.totalKm,cityKm:d.cityKm,suburbKm:d.suburbKm,waitStr:d.waitStr,total:d.total});if(navigator.share){try{await navigator.share({title:'Rachunek TAXI FOX 9986',text:txt})}catch(e){}}else navigator.clipboard.writeText(txt)}
-function getHistory(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]')}catch(e){return[]}}
-function saveCurrentToHistory(){const d=getCurrentTripData(),ns=new Date().toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),l=getHistory();l.unshift({id:Date.now(),date:ns,totalKm:d.totalKm,cityKm:d.cityKm,suburbKm:d.suburbKm,waitStr:d.waitStr,total:d.total,type:d.mode==='gps'?getDict().typeGps:getDict().typeRoute});localStorage.setItem(STORAGE_KEY,JSON.stringify(l));renderHistory()}
-function sendHistorySms(id){const t=getHistory().find(function(x){return x.id===id});if(t)openSmsWithText(formatReceiptText(t))}
-function clearHistory(){localStorage.removeItem(STORAGE_KEY);renderHistory()}
-function renderHistory(){
-  const l=getHistory(),c=document.getElementById('historyList'),s=document.getElementById('shiftSummary');let sp=0,sk=0;
-  l.forEach(function(t){sp+=t.total;sk+=t.totalKm});s.textContent=l.length+' | '+sk.toFixed(1)+' km | '+sp.toFixed(2)+' zł';
-  if(!l.length){c.innerHTML='<div class="hint">'+getDict().noTrips+'</div>';return}
-  c.innerHTML=l.map(function(t){return'<div class="history-item"><div><strong>'+t.total.toFixed(2)+' zł</strong> <span style="color:#aaa">('+t.date+' · '+t.type+')</span><div style="color:#ccc;margin-top:2px">'+t.totalKm.toFixed(2)+' km (I: '+t.cityKm.toFixed(1)+', II: '+t.suburbKm.toFixed(1)+') · '+t.waitStr+'</div></div><button class="btn-mini btn-blue" onclick="sendHistorySms('+t.id+')">📩 SMS</button></div>'}).join('');
-}
+async function shareCurrentReceipt(){const d=getCurrentTripData(),ns=new Date().toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),txt=formatReceiptText({date:ns,totalKm:d.totalKm,cityKm:d.cityKm,suburbKm:d.suburbKm,waitStr:d.waitStr,total:d.total});if(navigator.share){try{await navigator.share({title:'Rachunek TAXI FOX',text:txt})}catch(e){}}else navigator.clipboard.writeText(txt)}
 </script>
 </body>
 </html>
