@@ -30,6 +30,13 @@
       padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
       box-shadow: 0 2px 8px rgba(0,0,0,0.65);
     }
+    .nav-banner {
+      position: absolute; top: 10px; left: 10px; right: 125px; z-index: 900;
+      background: rgba(18, 18, 18, 0.92); color: #fff;
+      border-left: 4px solid #00e676; border-radius: 6px;
+      padding: 6px 10px; font-size: 12px; font-weight: 700;
+      display: none; box-shadow: 0 2px 8px rgba(0,0,0,0.65);
+    }
     .lang-btn {
       background: #2c2c2c; color: #fff; border: 1px solid #555;
       border-radius: 5px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 6px;
@@ -90,6 +97,7 @@
   </div>
 
   <div class="map-wrapper">
+    <div id="navBanner" class="nav-banner"></div>
     <button id="headingModeBtn" class="map-mode-btn" onclick="toggleHeadingUp()">🧭 Курс вгору</button>
     <div id="map"></div>
   </div>
@@ -121,6 +129,7 @@
         <span data-i18n="rushTo">до</span>
         <input type="time" id="rushEnd" value="19:00" onchange="recalculate()">
         <label style="font-weight: normal; margin-left: 6px;"><input type="checkbox" id="includeTrafficLights" checked onchange="recalculate()"> <span data-i18n="lights">Світлофори</span></label>
+        <label style="font-weight: normal; margin-left: 6px;"><input type="checkbox" id="voiceNavEnabled" checked> <span data-i18n="voiceNav">🔊 Підказки</span></label>
       </div>
     </div>
 
@@ -139,7 +148,7 @@
     </div>
 
     <div id="gpsControls" style="display: none;">
-      <div class="hint" data-i18n="gpsHint">Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:</div>
+      <div class="hint" data-i18n="gpsHint">Голос завчасно попереджає про повороти і з'їзди з траси (~за 1 км та 250 м):</div>
       <div class="row">
         <button id="btnStartGps" class="btn btn-green" onclick="startGpsTrip()" data-i18n="btnStart">▶ Старт поїздки</button>
         <button id="btnPauseWait" class="btn btn-primary" onclick="toggleManualWait()" disabled data-i18n="btnPause">⏸ Простій</button>
@@ -194,6 +203,7 @@
     let gpsCityKm = 0, gpsSuburbKm = 0, gpsWaitSeconds = 0, manualWait = false;
     let carMarker = null, markerB = null, routeLine = null, routeOutline = null;
     let activeRouteCoords = [];
+    let routeSteps = []; // Пошаговые манёвры маршрута для голосовой навигации
     let bgWatchId = null, tripWatchId = null, waitTimerId = null;
     let lastGpsPos = null, gpsTrackLine = null, currentSpeedKmh = 0;
     let wakeLock = null, typingTimer = null, lastRerouteTime = 0;
@@ -209,11 +219,11 @@
         optT1: "Тільки Taryfa 1 — Місто День (5.00 zł/км)", optT2: "Тільки Taryfa 2 — Місто Ніч (7.50 zł/км)",
         optT3: "Тільки Taryfa 3 — За місто День (10.00 zł/км)", optT4: "Тільки Taryfa 4 — За місто Ніч (15.00 zł/км)",
         holiday: "Нд / Свято", doubleRate: "🔄 Зворотний курс / затори по місту (×2 за км)",
-        rushFrom: "Година пік з", rushTo: "до", lights: "Світлофори",
+        rushFrom: "Година пік з", rushTo: "до", lights: "Світлофори", voiceNav: "🔊 Підказки",
         routeHint: "📍 Введіть адресу пасажира або натисніть на карту:",
         placeholder: "Куди їдемо (напр. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Побудувати", btnMyLoc: "📍 Моє місцезнаходження", btnClear: "Скинути",
-        gpsHint: "Стрілка завжди дивиться вперед по ходу авто. При з'їзді на коротшу вулицю маршрут перебудовується сам:",
+        gpsHint: "Голос завчасно попереджає про повороти і з'їзди з траси (~за 1 км та 250 м):",
         gpsReady: "GPS стежить за позицією. Натисніть Старт поїздки.", gpsSearching: "Пошук супутників GPS...",
         gpsErr: "Помилка GPS: дозвольте геолокацію в налаштуваннях браузера.", gpsDone: "Поїздку завершено та збережено в історію.",
         rerouting: "🔄 Перебудова маршруту за вашим шляхом...",
@@ -226,7 +236,12 @@
         speechLang: "uk-UA",
         sayRoute: (km, pln) => `Маршрут ${km} кілометрів. До сплати ${pln} злотих.`,
         sayStart: "Поїздку розпочато",
-        sayStop: (pln) => `Поїздку завершено. Разом ${pln} злотих.`
+        sayStop: (pln) => `Поїздку завершено. Разом ${pln} злотих.`,
+        in1km: "Через один кілометр", in250m: "Через двісті п'ятдесят метрів",
+        turnRight: "поверніть праворуч", turnLeft: "поверніть ліворуч",
+        slightRight: "тримайтесь правіше", slightLeft: "тримайтесь лівіше",
+        offRamp: "з'їзд з траси", roundabout: "на кільці виїзд",
+        uturn: "розверніться", arrive: "ви прибули в пункт призначення"
       },
       pl: {
         btnLang: "🌐 PL", totalKm: "Dystans", cityKm: "Poznań (I)", suburbKm: "Poza (II)", wait: "Postój",
@@ -235,11 +250,11 @@
         optT1: "Taryfa 1 — Miasto Dzień (5.00 zł/km)", optT2: "Taryfa 2 — Miasto Noc (7.50 zł/km)",
         optT3: "Taryfa 3 — Poza Dzień (10.00 zł/km)", optT4: "Taryfa 4 — Poza Noc (15.00 zł/km)",
         holiday: "Nd / Święto", doubleRate: "🔄 Kurs powrotny / korki w mieście (×2 za km)",
-        rushFrom: "Szczyt od", rushTo: "do", lights: "Światła",
+        rushFrom: "Szczyt od", rushTo: "do", lights: "Światła", voiceNav: "🔊 Głos",
         routeHint: "📍 Wpisz adres pasażera lub kliknij cel na mapie:",
         placeholder: "Dokąd jedziemy (np. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Wyznacz", btnMyLoc: "📍 Moja pozycja GPS", btnClear: "Wyczyść",
-        gpsHint: "Strzałka zawsze wskazuje przód auta. Gdy skręcisz w krótszą ulicę, trasa przeliczy się sama:",
+        gpsHint: "Głos uprzedza o skrętach i zjazdach z trasy (~za 1 km i 250 m):",
         gpsReady: "GPS śledzi pozycję. Naciśnij Start kursu.", gpsSearching: "Szukanie satelitów GPS...",
         gpsErr: "Błąd GPS: zezwól na lokalizację w przeglądarce.", gpsDone: "Kurs zakończony i zapisany w historii.",
         rerouting: "🔄 Przeliczanie trasy według Twojej drogi...",
@@ -252,7 +267,12 @@
         speechLang: "pl-PL",
         sayRoute: (km, pln) => `Trasa ${km} kilometrów. Do zapłaty ${pln} złotych.`,
         sayStart: "Kurs rozpoczęty",
-        sayStop: (pln) => `Kurs zakończony. Razem ${pln} złotych.`
+        sayStop: (pln) => `Kurs zakończony. Razem ${pln} złotych.`,
+        in1km: "Za jeden kilometr", in250m: "Za dwieście pięćdziesiąt metrów",
+        turnRight: "skręć w prawo", turnLeft: "skręć w lewo",
+        slightRight: "trzymaj się prawej strony", slightLeft: "trzymaj się lewej strony",
+        offRamp: "zjazd z trasy", roundabout: "na rondzie zjazd",
+        uturn: "zawróć", arrive: "jesteś u celu"
       },
       ru: {
         btnLang: "🌐 RU", totalKm: "Всего км", cityKm: "Познань (I)", suburbKm: "За город (II)", wait: "Ожидание",
@@ -261,11 +281,11 @@
         optT1: "Только Taryfa 1 — Город День (5.00 zł/км)", optT2: "Только Taryfa 2 — Город Ночь (7.50 zł/км)",
         optT3: "Только Taryfa 3 — За город День (10.00 zł/км)", optT4: "Только Taryfa 4 — За город Ночь (15.00 zł/км)",
         holiday: "Вс / Праздник", doubleRate: "🔄 Обратный курс / пробки по городу (×2 за км)",
-        rushFrom: "Час пик с", rushTo: "до", lights: "Светофоры",
+        rushFrom: "Час пик с", rushTo: "до", lights: "Светофоры", voiceNav: "🔊 Подсказки",
         routeHint: "📍 Введите адрес пассажира или кликните на карту:",
         placeholder: "Куда едем (напр. Poznań, Oborniki, Wargowo...)",
         btnBuild: "Построить", btnMyLoc: "📍 Моё местоположение", btnClear: "Сброс",
-        gpsHint: "Стрелка всегда смотрит вперёд по капоту. При съезде на короткую улицу маршрут перестроится сам:",
+        gpsHint: "Голос заранее предупреждает о поворотах и съездах с трассы (~за 1 км и 250 м):",
         gpsReady: "GPS отслеживает машину. Нажмите Старт поездки.", gpsSearching: "Поиск спутников GPS...",
         gpsErr: "Ошибка GPS: разрешите геолокацию в браузере.", gpsDone: "Поездка завершена и сохранена в историю.",
         rerouting: "🔄 Перестроение маршрута по вашему пути...",
@@ -278,7 +298,12 @@
         speechLang: "ru-RU",
         sayRoute: (km, pln) => `Маршрут ${km} километров. К оплате ${pln} злотых.`,
         sayStart: "Поездка началась",
-        sayStop: (pln) => `Поездка завершена. Итого ${pln} злотых.`
+        sayStop: (pln) => `Поездка завершена. Итого ${pln} злотых.`,
+        in1km: "Через один километр", in250m: "Через двести пятьдесят метров",
+        turnRight: "поверните направо", turnLeft: "поверните налево",
+        slightRight: "держитесь правее", slightLeft: "держитесь левее",
+        offRamp: "съезд с трассы", roundabout: "на кольце съезд",
+        uturn: "развернитесь", arrive: "вы прибыли в пункт назначения"
       }
     };
 
@@ -344,7 +369,6 @@
       rec.start();
     }
 
-    // Вращение карты и компенсация угла стрелки, чтобы стрелка ВСЕГДА смотрела строго ВВЕРХ экрана
     function applyMapRotation() {
       const mapEl = document.getElementById('map');
       const arrowEl = document.getElementById('navArrowSvg');
@@ -444,6 +468,7 @@
         }
 
         updateCarPosition(latitude, longitude, ang, firstFix);
+        checkTurnAnnouncements(latitude, longitude);
         firstFix = false;
       }, () => {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
     }
@@ -469,6 +494,8 @@
       if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
       if (routeOutline) { map.removeLayer(routeOutline); routeOutline = null; }
       activeRouteCoords = [];
+      routeSteps = [];
+      document.getElementById('navBanner').style.display = 'none';
       document.getElementById('addrB').value = '';
       document.getElementById('suggestionsBox').style.display = 'none';
       routeCityKm = 0; routeSuburbKm = 0; routeEstimatedWaitSec = 0;
@@ -573,6 +600,91 @@
       return true;
     }
 
+    // Разбор манёвров (поворотов и съездов с трассы) из ответа маршрутизатора
+    function parseRouteManeuvers(legs) {
+      const parsed = [];
+      if (!legs || !legs.length) return parsed;
+      legs.forEach(leg => {
+        (leg.steps || []).forEach(step => {
+          const m = step.maneuver;
+          if (!m || m.type === 'depart') return;
+          parsed.push({
+            lat: m.location[1],
+            lng: m.location[0],
+            type: m.type,
+            modifier: m.modifier || '',
+            exit: m.exit || '',
+            name: step.name || '',
+            announced1km: false,
+            announced250m: false,
+            passed: false
+          });
+        });
+      });
+      return parsed;
+    }
+
+    function getManeuverPhrase(step) {
+      const d = getDict();
+      const mod = step.modifier;
+      if (step.type === 'arrive') return d.arrive;
+      if (step.type === 'off ramp' || step.type === 'fork') {
+        const dir = mod.includes('left') ? d.slightLeft : d.slightRight;
+        return `${d.offRamp}, ${dir}`;
+      }
+      if (step.type === 'roundabout' || step.type === 'rotary') {
+        return step.exit ? `${d.roundabout} ${step.exit}` : d.roundabout;
+      }
+      if (mod === 'uturn') return d.uturn;
+      if (mod === 'right' || mod === 'sharp right') return d.turnRight;
+      if (mod === 'left' || mod === 'sharp left') return d.turnLeft;
+      if (mod === 'slight right') return d.slightRight;
+      if (mod === 'slight left') return d.slightLeft;
+      return '';
+    }
+
+    // Проверка расстояния до ближайшего поворота и озвучка за ~1 км и за ~250 м
+    function checkTurnAnnouncements(lat, lng) {
+      const banner = document.getElementById('navBanner');
+      if (!routeSteps.length) { banner.style.display = 'none'; return; }
+
+      const nextStep = routeSteps.find(s => !s.passed);
+      if (!nextStep) { banner.style.display = 'none'; return; }
+
+      const distKm = haversineKm(lat, lng, nextStep.lat, nextStep.lng);
+      const distM = Math.round(distKm * 1000);
+      const phrase = getManeuverPhrase(nextStep);
+
+      if (!phrase) {
+        if (distM < 45) nextStep.passed = true;
+        return;
+      }
+
+      // Показываем подсказку на экране поверх карты
+      const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)} km` : `${distM} m`;
+      banner.textContent = `↪ ${distLabel}: ${phrase}${nextStep.name ? ' (' + nextStep.name + ')' : ''}`;
+      banner.style.display = 'block';
+
+      const voiceOn = document.getElementById('voiceNavEnabled').checked;
+
+      // 1. Заблаговременная озвучка на трассе (~ за 850–1150 м)
+      if (!nextStep.announced1km && distM <= 1150 && distM >= 800) {
+        nextStep.announced1km = true;
+        if (voiceOn) speakText(`${getDict().in1km} ${phrase}`);
+      }
+
+      // 2. Контрольная озвучка перед самим поворотом/съездом (~ за 150–280 м)
+      if (!nextStep.announced250m && distM <= 280 && distM >= 120) {
+        nextStep.announced250m = true;
+        if (voiceOn) speakText(`${getDict().in250m} ${phrase}`);
+      }
+
+      // Отмечаем манёвр пройденным, когда машина проехала точку поворота (< 45 м)
+      if (distM < 45) {
+        nextStep.passed = true;
+      }
+    }
+
     function drawBrightRoute(latLngPoints, fitToScreen) {
       activeRouteCoords = latLngPoints;
       if (routeLine) map.removeLayer(routeLine);
@@ -604,7 +716,8 @@
     async function buildRoute(isUserInitiated) {
       if (!carMarker || !markerB) return;
       const a = carMarker.getLatLng(), b = markerB.getLatLng();
-      const url = `${PR}${ROUTE_HOST}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+      // Запрашиваем steps=true для пошаговых подсказок поворотов и съездов
+      const url = `${PR}${ROUTE_HOST}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`;
 
       try {
         const data = await fetch(url).then(r => r.json());
@@ -627,7 +740,9 @@
             routeEstimatedWaitSec = Math.round(route.duration * 0.15);
           }
 
+          routeSteps = parseRouteManeuvers(route.legs);
           drawBrightRoute(latLngPoints, isUserInitiated);
+          checkTurnAnnouncements(a.lat, a.lng);
           recalculate();
 
           if (isUserInitiated) {
@@ -643,6 +758,7 @@
         routeCityKm = isInsidePoznan(b.lat, b.lng) ? directKm : 0;
         routeSuburbKm = isInsidePoznan(b.lat, b.lng) ? 0 : directKm;
         routeEstimatedWaitSec = 0;
+        routeSteps = [];
         drawBrightRoute([[a.lat, a.lng], [b.lat, b.lng]], true);
         recalculate();
       }
@@ -762,6 +878,9 @@
           lastGpsPos = { lat: latitude, lng: longitude };
         }
 
+        // Проверяем приближение к повороту/съезду и озвучиваем
+        checkTurnAnnouncements(latitude, longitude);
+
         if (markerB && isOffRoute(latitude, longitude) && (Date.now() - lastRerouteTime > 8000)) {
           lastRerouteTime = Date.now();
           document.getElementById('gpsStatus').textContent = getDict().rerouting;
@@ -824,73 +943,61 @@
 
     async function shareCurrentReceipt() {
       const d = getCurrentTripData();
-      const nowStr = new Date().toLocaleString('pl-PL', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
-      const text = formatReceiptText({ ...d, date: nowStr });
-      if (navigator.share) {
-        try { await navigator.share({ title: 'Rachunek TAXI FOX 9986', text }); } catch (e) {}
-      } else {
-        navigator.clipboard.writeText(text);
-      }
-    }
+      const
+Используйте код с осторожностью.
+nowStr = new Date().toLocaleString('pl-PL', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+const text = formatReceiptText({ ...d, date: nowStr });
+if (navigator.share) {
+try { await navigator.share({ title: 'Rachunek TAXI FOX 9986', text }); } catch (e) {}
+} else {
+navigator.clipboard.writeText(text);
+}
+}
+function getHistory() {
+try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
+}
+function saveCurrentToHistory() {
+const d = getCurrentTripData();
+const nowStr = new Date().toLocaleString('pl-PL', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+const list = getHistory();
+list.unshift({
+id: Date.now(),
+date: nowStr,
+totalKm: d.totalKm,
+cityKm: d.cityKm,
+suburbKm: d.suburbKm,
+waitStr: d.waitStr,
+total: d.total,
+type: d.mode === 'gps' ? getDict().typeGps : getDict().typeRoute
+});
+localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+renderHistory();
+}
+function sendHistorySms(id) {
+const trip = getHistory().find(t => t.id === id);
+if (trip) openSmsWithText(formatReceiptText(trip));
+}
+function clearHistory() {
+localStorage.removeItem(STORAGE_KEY);
+renderHistory();
+}
+function renderHistory() {
+const list = getHistory();
+const container = document.getElementById('historyList');
+const summary = document.getElementById('shiftSummary');
+let sumPln = 0, sumKm = 0;
+list.forEach(t => { sumPln += t.total; sumKm += t.totalKm; });
+summary.textContent = \${list.length} | \({sumKm.toFixed(1)} km \vert{}\){sumPln.toFixed(2)} zł;
+if (!list.length) {
+container.innerHTML = <div class="hint">\${getDict().noTrips}</div>;
+return;
+}
+container.innerHTML = list.map(t => `
+${t.total.toFixed(2)} zł (t.date · {t.type})
+t.totalKm.toFixed(2) km (I: {t.cityKm.toFixed(1)}, II: t.suburbKm.toFixed(1)) · {t.waitStr}
+📩 SMS
+`).join('');
+}  
 
-    function getHistory() {
-      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
-    }
 
-    function saveCurrentToHistory() {
-      const d = getCurrentTripData();
-      const nowStr = new Date().toLocaleString('pl-PL', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-      const list = getHistory();
-      list.unshift({
-        id: Date.now(),
-        date: nowStr,
-        totalKm: d.totalKm,
-        cityKm: d.cityKm,
-        suburbKm: d.suburbKm,
-        waitStr: d.waitStr,
-        total: d.total,
-        type: d.mode === 'gps' ? getDict().typeGps : getDict().typeRoute
-      });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-      renderHistory();
-    }
-
-    function sendHistorySms(id) {
-      const trip = getHistory().find(t => t.id === id);
-      if (trip) openSmsWithText(formatReceiptText(trip));
-    }
-
-    function clearHistory() {
-      localStorage.removeItem(STORAGE_KEY);
-      renderHistory();
-    }
-
-    function renderHistory() {
-      const list = getHistory();
-      const container = document.getElementById('historyList');
-      const summary = document.getElementById('shiftSummary');
-
-      let sumPln = 0, sumKm = 0;
-      list.forEach(t => { sumPln += t.total; sumKm += t.totalKm; });
-      summary.textContent = `${list.length} | ${sumKm.toFixed(1)} km | ${sumPln.toFixed(2)} zł`;
-
-      if (!list.length) {
-        container.innerHTML = `<div class="hint">${getDict().noTrips}</div>`;
-        return;
-      }
-
-      container.innerHTML = list.map(t => `
-        <div class="history-item">
-          <div class="history-item-info">
-            <div><strong>${t.total.toFixed(2)} zł</strong> <span style="color:#aaa;">(${t.date} · ${t.type})</span></div>
-            <div style="color:#ccc; margin-top:2px;">${t.totalKm.toFixed(2)} km (I: ${t.cityKm.toFixed(1)}, II: ${t.suburbKm.toFixed(1)}) · ${t.waitStr}</div>
-          </div>
-          <div>
-            <button class="btn-mini btn-blue" onclick="sendHistorySms(${t.id})">📩 SMS</button>
-          </div>
-        </div>
-      `).join('');
-    }
-  </script>
-</body>
-</html>
+```
